@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- mido LineageOS 20 local manifest (zeelog trees, verified 2026-12-15)
+     device  lineage-20.0 @ 5ec877c0a0 (2023-10-07)
+     kernel  lineage-20.0 @ a57a72146a (2023-10-05)
+     vendor  lineage-20.0 @ bdf4ce82ef (2023-10-03)
+     mido has no official LineageOS 20 device tree; these unofficial
+     trees are the ones the 2023-10 zeelog build (and the 2026-12-16
+     rebuild) were made from. -->
+<manifest>
+  <remote name="zeelog" fetch="https://github.com/zeelog" />
+  <project name="android_device_xiaomi_mido" path="device/xiaomi/mido" remote="zeelog" revision="lineage-20.0" />
+  <project name="android_kernel_xiaomi_mido" path="kernel/xiaomi/mido" remote="zeelog" revision="lineage-20.0" />
+  <project name="proprietary_vendor_xiaomi" path="vendor/xiaomi" remote="zeelog" revision="lineage-20.0" />
+</manifest>
