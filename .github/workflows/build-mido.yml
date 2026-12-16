@@ -1,0 +1,217 @@
+name: Build LineageOS 20 for mido
+
+# Unofficial LineageOS 20 (Android 13) for Redmi Note 4X (mido),
+# built from the current LineageOS lineage-20.0 branch plus zeelog's
+# device/kernel/vendor trees (see local_manifests/roomservice.xml).
+#
+# Notes for the free GitHub-hosted runner (public repo: 4 vCPU / 16 GB):
+# - The merged build disk from maximize-build-space is mounted over
+#   $GITHUB_WORKSPACE, so the source tree MUST live inside the workspace.
+#   Building under /mnt would use the drained temp disk and run out.
+# - This is a tight fit: shallow sync, .repo deleted after sync,
+#   WITH_DEXPREOPT=false and no ccache (a one-shot runner has no cache
+#   to restore, so ccache would only eat disk).
+# - A full build on 4 cores is close to the 6-hour job limit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_variant:
+        description: "Build variant"
+        type: choice
+        options:
+          - userdebug
+          - user
+        default: userdebug
+      publish_release:
+        description: "Publish the zip as a GitHub Release"
+        type: boolean
+        default: true
+  # Monthly rebuild for security patches. Enable after the first
+  # manual run succeeds end to end.
+  # schedule:
+  #   - cron: "0 2 10 * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-mido
+  cancel-in-progress: false
+
+env:
+  ROM_BRANCH: lineage-20.0
+  DEVICE: mido
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      # Must run before checkout: the LVM volume is mounted over the
+      # workspace, hiding anything already checked out there.
+      - name: Maximize build disk space
+        uses: easimon/maximize-build-space@v10
+        with:
+          root-reserve-mb: 6144
+          temp-reserve-mb: 100
+          swap-size-mb: 4096
+          remove-dotnet: "true"
+          remove-android: "true"
+          remove-haskell: "true"
+          remove-codeql: "true"
+          remove-docker-images: "true"
+
+      - name: Check out this repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential curl erofs-utils flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf \
+            imagemagick kmod lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev libdw-dev libelf-dev libgnutls28-dev \
+            libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lz4 lzop pngcrush \
+            protobuf-compiler python3-protobuf rsync schedtool \
+            squashfs-tools unzip xsltproc xxd zip zlib1g-dev
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global color.ui false
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          df -h
+          free -h
+          nproc
+
+      - name: Sync LineageOS source and zeelog trees
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/rom"
+          cd "$GITHUB_WORKSPACE/rom"
+          repo init -u https://github.com/LineageOS/android.git \
+            -b "$ROM_BRANCH" --depth=1 --git-lfs --no-clone-bundle \
+            -g default,-darwin,-windows
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/local_manifests/roomservice.xml" .repo/local_manifests/
+          synced=0
+          for attempt in 1 2 3; do
+            echo "repo sync attempt $attempt"
+            if repo sync -c --no-tags --no-clone-bundle --optimized-fetch \
+                 --prune --retry-fetches=3 -j8; then
+              synced=1
+              break
+            fi
+            sleep 30
+          done
+          if [ "$synced" -ne 1 ]; then
+            echo "::error::repo sync failed after 3 attempts"
+            exit 1
+          fi
+          df -h .
+          du -sh .repo
+
+      - name: Apply known mido fixes and verify WebView
+        working-directory: rom
+        run: |
+          # zeelog's mido sepolicy duplicates a health-service.qti line
+          # that also exists in the qcom legacy sepolicy; checkfc fails
+          # on the duplicate. Drop the mido copy (same fix as the
+          # verified 2026-12-16 local build).
+          f=device/xiaomi/mido/sepolicy/vendor/file_contexts
+          grep -n "health-service" "$f" || true
+          sed -i '/health-service\.qti/d' "$f"
+          # The prebuilt WebView is a Git LFS object. If sync left an
+          # LFS pointer instead of the real APK, pull it explicitly and
+          # fail early rather than after hours of compiling.
+          apk=external/chromium-webview/prebuilt/arm64/webview.apk
+          ls -lh "$apk"
+          if [ "$(stat -c%s "$apk")" -lt 50000000 ]; then
+            (cd external/chromium-webview && git lfs pull) || true
+            ls -lh "$apk"
+          fi
+          if [ "$(stat -c%s "$apk")" -lt 50000000 ]; then
+            echo "::error::webview.apk is not the real APK (LFS pointer?)"
+            head -c 300 "$apk" || true
+            exit 1
+          fi
+          unzip -l "$apk" | grep "lib/arm64-v8a/libwebviewchromium.so"
+
+      - name: Prune source tree to fit the runner disk
+        working-directory: rom
+        run: |
+          # No further repo sync after this point, so the git object
+          # store can go. This is the single biggest saving.
+          rm -rf .repo
+          # WebView prebuilts for other architectures.
+          rm -rf external/chromium-webview/prebuilt/arm \
+                 external/chromium-webview/prebuilt/x86 \
+                 external/chromium-webview/prebuilt/x86_64
+          # Test suites and samples that are not part of the product.
+          rm -rf cts development/samples
+          # Host prebuilts for other operating systems, if synced.
+          rm -rf prebuilts/clang/host/darwin-x86 \
+                 prebuilts/gcc/darwin-x86 \
+                 prebuilts/go/darwin-x86 \
+                 prebuilts/python/darwin-x86
+          df -h .
+          du -sh ./* 2>/dev/null | sort -hr | head -20
+
+      - name: Build ROM
+        working-directory: rom
+        run: |
+          # dexpreopt off: smaller out/ and avoids the platform
+          # odex/vdex check that fails with these trees. First boot
+          # is slower; apps optimize on device instead.
+          export WITH_DEXPREOPT=false
+          export USE_CCACHE=0
+          source build/envsetup.sh
+          lunch "lineage_mido-${{ inputs.build_variant || 'userdebug' }}"
+          mka bacon -j"$(nproc)"
+          df -h .
+
+      - name: Package build output
+        id: package
+        run: |
+          cd "$GITHUB_WORKSPACE/rom/out/target/product/$DEVICE"
+          rom_zip="$(ls lineage-*-UNOFFICIAL-mido.zip | head -n 1)"
+          test -n "$rom_zip"
+          mkdir -p "$GITHUB_WORKSPACE/release"
+          cp "$rom_zip" "$GITHUB_WORKSPACE/release/"
+          for img in recovery.img boot.img; do
+            if [ -f "$img" ]; then
+              cp "$img" "$GITHUB_WORKSPACE/release/"
+            fi
+          done
+          cd "$GITHUB_WORKSPACE/release"
+          sha256sum -- * > sha256sums.txt
+          ls -lh
+          cat sha256sums.txt
+          echo "rom_name=$rom_zip" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v$(date +%Y%m%d-%H%M)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name == 'schedule' || inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.package.outputs.release_tag }}
+          name: ${{ steps.package.outputs.rom_name }}
+          body: |
+            Unofficial LineageOS 20 (Android 13) for Redmi Note 4X (mido),
+            built by GitHub Actions from the LineageOS `lineage-20.0`
+            branch with zeelog's device/kernel/vendor trees.
+
+            - No Google Apps included; flash MindTheGapps (arm64,
+              Android 13) in the same recovery session if needed.
+            - `WITH_DEXPREOPT=false`: first boot takes longer.
+            - Vendor security patch stays at 2023-06-05 (closed-source
+              blobs); the system patch level follows the branch.
+            - Back up the current system and EFS before flashing.
+            - Verify `sha256sums.txt` before flashing.
+          files: release/*
