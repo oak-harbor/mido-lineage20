@@ -143,6 +143,9 @@ jobs:
       - name: Apply known mido fixes and verify WebView
         working-directory: rom
         run: |
+          # Fail fast if kernel/configs was dropped by the -vts sync exclusion
+          # (Run #6: soong died on undefined kernel-config-soong-rules).
+          test -f kernel/configs/build/Android.bp || { echo "::error::kernel/configs missing after sync"; exit 1; }
           # zeelog's mido sepolicy duplicates a health-service.qti line
           # that also exists in the qcom legacy sepolicy; checkfc fails
           # on the duplicate. Drop the mido copy (same fix as the
