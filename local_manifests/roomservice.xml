@@ -11,4 +11,7 @@
   <project name="android_device_xiaomi_mido" path="device/xiaomi/mido" remote="zeelog" revision="lineage-20.0" />
   <project name="android_kernel_xiaomi_mido" path="kernel/xiaomi/mido" remote="zeelog" revision="lineage-20.0" />
   <project name="proprietary_vendor_xiaomi" path="vendor/xiaomi" remote="zeelog" revision="lineage-20.0" />
+  <!-- kernel/configs is groups="vts,pdk" upstream; -vts sync exclusion drops it and soong dies on undefined module kernel-config-soong-rules (Run #6). Re-add with pdk only. Same trap as tradefed/build-soong. -->
+  <remove-project name="LineageOS/android_kernel_configs" />
+  <project name="LineageOS/android_kernel_configs" path="kernel/configs" groups="pdk" />
 </manifest>
