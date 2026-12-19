@@ -221,6 +221,11 @@ jobs:
                  prebuilts/python/darwin-x86
           test -f test/app_compat/csuite/tools/csuite_test/Android.bp || { echo "::error::csuite_test plugin missing after prune"; exit 1; }
           du -sh test/app_compat
+          # cts tree is not synced, but retained test modules reference cts_defaults (Run #8). Stub it; test-only, not in bacon output.
+          mkdir -p cts
+          printf 'java_defaults {\n    name: "cts_defaults",\n    visibility: ["//visibility:public"],\n}\n' > cts/Android.bp
+          grep -rn '"cts_defaults"' --include='Android.bp' system packages || true
+          test -f cts/Android.bp || { echo "::error::cts_defaults stub missing"; exit 1; }
           df -h .
           du -sh ./* 2>/dev/null | sort -hr | head -20
 
