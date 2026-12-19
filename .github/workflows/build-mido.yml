@@ -194,7 +194,9 @@ jobs:
           grep -rl 'pluginFor' cts test development tools/test --include='Android.bp' || true
           # csuite_test plugin lives in test/app_compat/csuite; deleting test/ kills soong analysis (Run #7). Same trap as tradefed/kernel-configs.
           rm -rf cts development tools/test
-          find test -mindepth 1 -maxdepth 1 ! -name app_compat -exec rm -rf {} +
+          # v8: keep whole test/ tree (csuite plugin + mts defaults live there; runs 7/9 died on deletions)
+          du -sh test/* 2>/dev/null | sort -hr | head -20
+          grep -rn 'name: "mts-target-sdk-version-current"' --include='Android.bp' test packages system || true
           # Emulator and NDK prebuilts are not needed for a device build.
           rm -rf external/qemu prebuilts/ndk
           # Other vendors' device trees and Qualcomm CAF platforms
