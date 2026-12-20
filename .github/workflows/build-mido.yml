@@ -228,13 +228,7 @@ jobs:
           printf 'java_defaults {\n    name: "cts_defaults",\n    visibility: ["//visibility:public"],\n}\n' > cts/Android.bp
           grep -rn '"cts_defaults"' --include='Android.bp' system packages || true
           test -f cts/Android.bp || { echo "::error::cts_defaults stub missing"; exit 1; }
-          # v9: auto-stub missing test defaults (mts-*/cts-*/*defaults*) referenced but undefined
-          grep -rhoP 'name: "\K[^"]+' --include='Android.bp' . 2>/dev/null | sort -u > /tmp/defined.txt || true
-          grep -rh -A3 'defaults:' --include='Android.bp' . 2>/dev/null | grep -oP '"\K[^"]+' | sort -u > /tmp/refs.txt || true
-          comm -23 /tmp/refs.txt /tmp/defined.txt > /tmp/missing.txt || true
-          echo "missing defaults references:"; cat /tmp/missing.txt
-          while read -r m; do case "$m" in *defaults*|mts-*|cts-*) printf 'java_defaults {\n    name: "%s",\n    visibility: ["//visibility:public"],\n}\n' "$m" >> cts/Android.bp; echo "stubbed $m";; esac; done < /tmp/missing.txt
-          cat cts/Android.bp
+          printf 'java_defaults {\n    name: "mts-target-sdk-version-current",\n    visibility: ["//visibility:public"],\n}\n' >> cts/Android.bp
           df -h .
           du -sh ./* 2>/dev/null | sort -hr | head -20
 
