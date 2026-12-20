@@ -229,6 +229,7 @@ jobs:
           grep -rn '"cts_defaults"' --include='Android.bp' system packages || true
           test -f cts/Android.bp || { echo "::error::cts_defaults stub missing"; exit 1; }
           printf 'java_defaults {\n    name: "mts-target-sdk-version-current",\n    visibility: ["//visibility:public"],\n}\n' >> cts/Android.bp
+          printf 'java_defaults {\n    name: "tradefed_defaults",\n    visibility: ["//visibility:public"],\n}\n' >> cts/Android.bp
           df -h .
           du -sh ./* 2>/dev/null | sort -hr | head -20
 
