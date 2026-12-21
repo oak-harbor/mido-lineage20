@@ -209,13 +209,15 @@ jobs:
             esac
           done
           # prebuilts/ is 50 GB after sync (run #2). Drop pieces a
-          # device build does not use: old VNDK snapshots (keep v33,
-          # the Android 13 one), ABI dumps, emulator, gradle plugin.
+          # device build does not use: old VNDK snapshots (keep v32+v33,
+          # the Android 12/13 ones), ABI dumps, emulator, gradle plugin.
           du -sh prebuilts/* 2>/dev/null | sort -hr | head -20
           rm -rf prebuilts/abi-dumps prebuilts/emulator \
                  prebuilts/gradle-plugin prebuilts/checkcolor
+          du -sh prebuilts/vndk/*          
           rm -rf prebuilts/vndk/v29 prebuilts/vndk/v30 \
-                 prebuilts/vndk/v31 prebuilts/vndk/v32
+                 prebuilts/vndk/v31
+                  test -f prebuilts/vndk/v32/Android.bp
           # Host prebuilts for other operating systems, if synced.
           rm -rf prebuilts/clang/host/darwin-x86 \
                  prebuilts/gcc/darwin-x86 \
