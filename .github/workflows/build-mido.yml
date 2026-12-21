@@ -230,6 +230,13 @@ jobs:
           test -f cts/Android.bp || { echo "::error::cts_defaults stub missing"; exit 1; }
           printf 'java_defaults {\n    name: "mts-target-sdk-version-current",\n    visibility: ["//visibility:public"],\n}\n' >> cts/Android.bp
           printf 'java_defaults {\n    name: "tradefed_defaults",\n    visibility: ["//visibility:public"],\n}\n' >> cts/Android.bp
+          # v12: cts_support_defaults is defined in frameworks/base/Android.bp
+          # but not visible to retained test modules (Run #13). Widen its
+          # visibility in place; do NOT stub it (v9: already defined).
+          grep -n -B3 -A8 'name: "cts_support_defaults"' frameworks/base/Android.bp
+          test "$(grep -c 'name: "cts_support_defaults"' frameworks/base/Android.bp)" = "1"
+          sed -i '/name: "cts_support_defaults"/a\    visibility: ["//visibility:public"],' frameworks/base/Android.bp
+          grep -n -B3 -A9 'name: "cts_support_defaults"' frameworks/base/Android.bp
           df -h .
           du -sh ./* 2>/dev/null | sort -hr | head -20
 
