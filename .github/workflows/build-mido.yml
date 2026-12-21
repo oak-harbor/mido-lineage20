@@ -233,10 +233,14 @@ jobs:
           # v12: cts_support_defaults is defined in frameworks/base/Android.bp
           # but not visible to retained test modules (Run #13). Widen its
           # visibility in place; do NOT stub it (v9: already defined).
-          grep -n -B3 -A8 'name: "cts_support_defaults"' frameworks/base/Android.bp
-          test "$(grep -c 'name: "cts_support_defaults"' frameworks/base/Android.bp)" = "1"
-          sed -i '/name: "cts_support_defaults"/a\    visibility: ["//visibility:public"],' frameworks/base/Android.bp
-          grep -n -B3 -A9 'name: "cts_support_defaults"' frameworks/base/Android.bp
+          # v13: cts_support_defaults is undefined in synced tree (Run #13/#14).
+          # Locate any definition; stub empty only if none exists.
+          if grep -rn 'name: "cts_support_defaults"' --include=Android.bp frameworks packages system external tools art libcore; then
+            echo "cts_support_defaults definition found above"
+          else
+            printf '%s\n' 'java_defaults {' '    name: "cts_support_defaults",' '    visibility: ["//visibility:public"],' '}' >> cts/Android.bp
+            echo "stubbed cts_support_defaults in cts/Android.bp"
+          fi
           df -h .
           du -sh ./* 2>/dev/null | sort -hr | head -20
 
